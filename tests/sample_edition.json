@@ -1,0 +1,57 @@
+{
+  "cover_title": "Five stories in a minute",
+  "stories": [
+    {
+      "headline": "Spain heads to the polls on Sunday",
+      "body": "Prime Minister Pedro Sánchez is counting on a late surge of left-wing voters to beat polls that favour his rivals. His opponents accuse him of misleading voters. Housing costs are a major issue for young voters.",
+      "caption_detail": "PM Pedro Sánchez is betting on a late surge of left-wing voters to beat polls that favour his rivals, who accuse him of misleading the public. Housing costs are a defining issue for young voters.",
+      "region": "Europe", "topic": "Politics", "status": "confirmed", "is_update": false,
+      "sources": [
+        {"outlet": "BBC", "url": "https://www.bbc.co.uk/news/articles/c8wy5p4gdnwvo"},
+        {"outlet": "Al Jazeera", "url": "https://www.aljazeera.com/news/2026/11/27/spains-pedro-sanchez-bets-on-left-wing-voting-surge-to-defy-election-polls"}
+      ]
+    },
+    {
+      "headline": "Diesel tanker capsizes off Ibiza",
+      "body": "A ship carrying about 7,000 tonnes of diesel overturned off the Spanish island. Its fuel tanks are intact so far, and authorities plan to tow it away to prevent a spill. France 24 reports one person died.",
+      "caption_detail": "A ship carrying up to 7,000 tonnes of diesel overturned off Ibiza. Its fuel tanks are intact so far, and Spain plans to tow it away. France 24 reports one death.",
+      "region": "Europe", "topic": "Environment", "status": "confirmed", "is_update": false,
+      "sources": [
+        {"outlet": "BBC", "url": "https://www.bbc.co.uk/news/articles/cvrlgz6g0ekgo"},
+        {"outlet": "France 24", "url": "https://www.france24.com/en/video/20261127-spain-races-to-stop-oil-spill-after-ship-capsizes-off-ibiza"}
+      ]
+    },
+    {
+      "headline": "Uganda to pull troops from Lubero",
+      "body": "Uganda's army, which is helping Congo fight an armed group in the east, says it will leave the town of Lubero. The move follows a diplomatic row after Uganda's army chief threatened to seize another town, Walikale.",
+      "caption_detail": "The announcement follows a row after army chief Muhoozi Kainerugaba threatened to take control of Walikale, another North Kivu town.",
+      "region": "Africa", "topic": "Security", "status": "confirmed", "is_update": false,
+      "sources": [
+        {"outlet": "BBC", "url": "https://www.bbc.co.uk/news/articles/cq4gnj2ldkyzo"},
+        {"outlet": "France 24", "url": "https://www.france24.com/en/africa/20261127-uganda-withdraw-troops-dr-congo-town-after-army-chief-threat-row"}
+      ]
+    },
+    {
+      "headline": "Allies condemn Houthi attacks on Saudi Arabia",
+      "body": "Saudi Arabia's partners in the \"Mecca pact\" condemned recent Houthi strikes on the kingdom, Al Jazeera reports. In Riyadh, the BBC found markets and restaurants still busy despite the attacks. Casualty figures are not yet confirmed.",
+      "caption_detail": "Members of the \"Mecca pact\" condemned the strikes. Casualty reports vary, so we're not publishing figures yet.",
+      "region": "Middle East", "topic": "Conflict", "status": "confirmed", "is_update": false,
+      "sources": [
+        {"outlet": "Al Jazeera", "url": "https://www.aljazeera.com/news/2026/11/27/mecca-pact-allies-condemn-heinous-houthi-attacks-on-saudi-arabia"},
+        {"outlet": "BBC", "url": "https://www.bbc.co.uk/news/articles/c6ly7jgv7jzdo"}
+      ]
+    },
+    {
+      "headline": "Congo's Ebola outbreak reported at 12,000 cases",
+      "body": "NPR reports the outbreak has reached 12,000 cases and some responders are being evacuated. We have not yet confirmed this figure with a second outlet or the WHO. We'll update it in the next edition.",
+      "caption_detail": "NPR reports 12,000 cases and some responders evacuating. Not yet confirmed by a second outlet or the WHO.",
+      "region": "Africa", "topic": "Health", "status": "developing", "is_update": false,
+      "sources": [
+        {"outlet": "NPR", "url": "https://www.npr.org/2026/11/26/g-s1-155957/congo-ebola-responders"}
+      ]
+    }
+  ],
+  "held": [{"claim": "Kyiv offers a Black Sea ceasefire", "reason": "single source; developing slot used"}],
+  "corrections": [],
+  "hashtags": ["worldnews", "news", "spain", "ibiza", "drcongo", "uganda", "saudiarabia", "ebola"]
+}
