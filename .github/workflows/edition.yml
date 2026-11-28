@@ -1,0 +1,105 @@
+name: Post edition
+
+# Runs when the scheduled Claude task pushes a new file to editions/.
+# Posts only when the repository variable BRIEF_LIVE is "true" and an Instagram
+# token is saved; otherwise it is a dry run (slides saved as an artifact).
+on:
+  push:
+    branches: [main]
+    paths: ["editions/**.json"]
+  workflow_dispatch:
+    inputs:
+      file:
+        description: "Edition file to (re)process, e.g. editions/2026-11-29-morning.json"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: world-brief
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Offline self-test
+        run: python -m tests.test_offline
+
+      - name: Find new edition files
+        id: files
+        env:
+          IN_FILE: ${{ inputs.file }}
+        run: |
+          if [ -n "$IN_FILE" ]; then
+            echo "list=$IN_FILE" >> "$GITHUB_OUTPUT"
+          else
+            echo "list=$(git diff --name-only --diff-filter=AM HEAD~1 HEAD -- 'editions/*.json' | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check, draw and post
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          BRIEF_LIVE: ${{ vars.BRIEF_LIVE }}
+          BRIEF_PAUSED: ${{ vars.BRIEF_PAUSED }}
+          BRIEF_BRAND: ${{ vars.BRIEF_BRAND }}
+          NEW_TOKEN_FILE: ${{ runner.temp }}/new_ig_token
+          FILES: ${{ steps.files.outputs.list }}
+        run: |
+          status=0
+          for f in $FILES; do
+            python -m brief.run finish "$f" || status=1
+          done
+          exit $status
+
+      - name: Save renewed Instagram token
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.SECRETS_PAT }}
+          TOKEN_FILE: ${{ runner.temp }}/new_ig_token
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: |
+          if [ -f "$TOKEN_FILE" ]; then
+            if [ -n "$GH_TOKEN" ]; then
+              gh secret set IG_ACCESS_TOKEN --repo "$GITHUB_REPOSITORY" < "$TOKEN_FILE" && echo "Token saved."
+            else
+              python -c "from brief import notify; notify.send('World Brief: token', 'Token renewed but SECRETS_PAT is missing, so it was not saved. Add SECRETS_PAT before the old token expires.', priority='high')"
+            fi
+            rm -f "$TOKEN_FILE"
+          fi
+
+      - name: Save run history
+        if: always()
+        run: |
+          git config user.name "world-brief-bot"
+          git config user.email "world-brief-bot@users.noreply.github.com"
+          git add state/history.json 2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git commit -m "Run history: ${{ steps.files.outputs.list }}"
+            git pull --rebase
+            git push
+          fi
+
+      - name: Keep slides and caption for 14 days
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: edition-${{ github.run_id }}
+          path: out/
+          retention-days: 14
+          if-no-files-found: ignore

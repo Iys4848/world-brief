@@ -1,0 +1,47 @@
+name: Tools
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        description: check = test Instagram token and phone alerts; reset-failures = clear the auto-pause
+        options: [check, reset-failures]
+        default: check
+
+permissions:
+  contents: write
+
+concurrency:
+  group: world-brief
+  cancel-in-progress: false
+
+jobs:
+  tool:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Run
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          ACTION: ${{ inputs.action }}
+        run: python -m brief.run "$ACTION"
+      - name: Save run history
+        if: always()
+        run: |
+          git config user.name "world-brief-bot"
+          git config user.email "world-brief-bot@users.noreply.github.com"
+          git add state/history.json 2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git commit -m "Tools: ${{ inputs.action }}"
+            git pull --rebase
+            git push
+          fi

@@ -1,0 +1,46 @@
+name: Watchdog
+
+# 90 minutes after each posting time (India time), alert if no edition was handled.
+# Morning 08:00 IST -> check 09:30 IST (04:00 UTC). Evening 19:30 IST -> 21:00 IST (15:30 UTC).
+on:
+  schedule:
+    - cron: "0 4 * * *"
+    - cron: "30 15 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: world-brief
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    if: ${{ vars.BRIEF_LIVE == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Check the slot
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          SCHED: ${{ github.event.schedule }}
+        run: |
+          if [ "$SCHED" = "0 4 * * *" ]; then slot=morning; else slot=evening; fi
+          python -m brief.run watchdog --slot "$slot"
+      - name: Save run history
+        if: always()
+        run: |
+          git config user.name "world-brief-bot"
+          git config user.email "world-brief-bot@users.noreply.github.com"
+          git add state/history.json 2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git commit -m "Watchdog"
+            git pull --rebase
+            git push
+          fi

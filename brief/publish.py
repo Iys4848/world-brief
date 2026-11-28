@@ -1,29 +1,24 @@
-"""Step 7: upload slides to public storage and publish through Meta's Instagram API.
+"""Publish through Meta's official Instagram API.
 
-Supports both Meta login types, chosen automatically from the token:
+Works with both Meta login types, chosen from the token:
 - Instagram Login (token starts with "IG"): graph.instagram.com. The token lasts
-  60 days, so it is renewed weekly and the newest copy is kept in a private R2
-  bucket (R2_PRIVATE_BUCKET).
+  60 days; renew_token_if_due() renews it weekly and hands the new token to the
+  workflow, which saves it back into the IG_ACCESS_TOKEN secret.
 - Facebook Login (system-user token): graph.facebook.com, never expires.
-Secrets: IG_ACCESS_TOKEN, optional IG_USER_ID, R2_ACCOUNT_ID, R2_ACCESS_KEY_ID,
-R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_PUBLIC_BASE_URL, R2_PRIVATE_BUCKET.
+Secrets: IG_ACCESS_TOKEN, optional IG_USER_ID.
 """
 from __future__ import annotations
 
 import datetime as dt
-import json
 import logging
 import os
 import time
-from pathlib import Path
 
-import boto3
 import requests
 
 log = logging.getLogger(__name__)
 VERSION = os.environ.get("GRAPH_VERSION", "v25.0")
-TOKEN_KEY = "ig-token.json"
-REFRESH_AFTER_DAYS = 7
+RENEW_AFTER_DAYS = 7
 
 
 class PublishError(RuntimeError):
@@ -37,103 +32,47 @@ def _env(name: str) -> str:
     return v
 
 
-def _s3():
-    return boto3.client(
-        "s3",
-        endpoint_url=f"https://{_env('R2_ACCOUNT_ID')}.r2.cloudflarestorage.com",
-        aws_access_key_id=_env("R2_ACCESS_KEY_ID"),
-        aws_secret_access_key=_env("R2_SECRET_ACCESS_KEY"),
-        region_name="auto",
-    )
+def _token() -> str:
+    return _env("IG_ACCESS_TOKEN")
 
 
-# ---------- token ----------
-
-_token_cache: str | None = None
-
-
-def _is_ig_login(token: str) -> bool:
-    return token.startswith("IG")
+def is_ig_login(token: str | None = None) -> bool:
+    return (token or _token()).startswith("IG")
 
 
 def _graph() -> str:
-    host = "graph.instagram.com" if _is_ig_login(_token()) else "graph.facebook.com"
+    host = "graph.instagram.com" if is_ig_login() else "graph.facebook.com"
     return f"https://{host}/{VERSION}"
 
 
-def _token() -> str:
-    """Newest token: the renewed copy in private storage if there is one, else the secret."""
-    global _token_cache
-    if _token_cache:
-        return _token_cache
-    secret = _env("IG_ACCESS_TOKEN")
-    token = secret
-    if _is_ig_login(secret) and os.environ.get("R2_PRIVATE_BUCKET"):
-        try:
-            obj = _s3().get_object(Bucket=os.environ["R2_PRIVATE_BUCKET"], Key=TOKEN_KEY)
-            saved = json.loads(obj["Body"].read())
-            # A new secret (e.g. after you reconnect) wins over an older saved copy.
-            if saved.get("source_secret_tail") == secret[-8:]:
-                token = saved["token"]
-        except Exception as exc:  # first run, or no saved copy yet
-            log.info("No saved Instagram token copy (%s); using the secret.", exc.__class__.__name__)
-    _token_cache = token
-    return token
+def renew_token_if_due(last_renewed: str | None) -> tuple[str | None, str | None]:
+    """Renew an Instagram Login token if it's 7+ days since the last renewal.
 
-
-def renew_token_if_due() -> str | None:
-    """Renew an Instagram Login token weekly. Returns a warning message or None."""
-    global _token_cache
-    token = _token()
-    if not _is_ig_login(token):
-        return None
-    bucket = os.environ.get("R2_PRIVATE_BUCKET", "").strip()
-    if not bucket:
-        return "R2_PRIVATE_BUCKET is not set, so the Instagram token can't be renewed; it will expire."
-    s3 = _s3()
-    saved = {}
-    try:
-        saved = json.loads(s3.get_object(Bucket=bucket, Key=TOKEN_KEY)["Body"].read())
-    except Exception:
-        pass
-    secret_tail = _env("IG_ACCESS_TOKEN")[-8:]
-    last = saved.get("renewed_at") if saved.get("source_secret_tail") == secret_tail else None
+    Returns (renewed_at_iso or None, warning or None). The new token is written to
+    the file named by NEW_TOKEN_FILE for the workflow to store as the secret.
+    """
+    if not is_ig_login():
+        return None, None
     now = dt.datetime.now(dt.timezone.utc)
-    if last and now - dt.datetime.fromisoformat(last) < dt.timedelta(days=REFRESH_AFTER_DAYS):
-        return None
+    if last_renewed and now - dt.datetime.fromisoformat(last_renewed) < dt.timedelta(days=RENEW_AFTER_DAYS):
+        return None, None
     r = requests.get("https://graph.instagram.com/refresh_access_token",
-                     params={"grant_type": "ig_refresh_token", "access_token": token}, timeout=30)
+                     params={"grant_type": "ig_refresh_token", "access_token": _token()}, timeout=30)
     data = r.json() if r.content else {}
     if not r.ok or "access_token" not in data:
-        return f"Instagram token renewal failed: {data.get('error', {}).get('message', r.text)[:200]}"
-    _token_cache = data["access_token"]
-    expires = now + dt.timedelta(seconds=int(data.get("expires_in", 0)))
-    s3.put_object(Bucket=bucket, Key=TOKEN_KEY, ContentType="application/json",
-                  Body=json.dumps({"token": _token_cache, "renewed_at": now.isoformat(),
-                                   "expires_at": expires.isoformat(),
-                                   "source_secret_tail": secret_tail}).encode())
-    log.info("Instagram token renewed; valid until %s", expires.date())
-    return None
+        return None, f"Instagram token renewal failed: {data.get('error', {}).get('message', r.text)[:200]}"
+    new = data["access_token"]
+    print(f"::add-mask::{new}", flush=True)  # hide it in GitHub logs
+    out = os.environ.get("NEW_TOKEN_FILE", "").strip()
+    if not out:
+        return None, "Token renewed but NEW_TOKEN_FILE isn't set, so it couldn't be saved."
+    with open(out, "w", encoding="utf-8") as f:
+        f.write(new)
+    os.environ["IG_ACCESS_TOKEN"] = new
+    days = int(data.get("expires_in", 0)) // 86400
+    log.info("Instagram token renewed; valid for %d more days", days)
+    return now.isoformat(), None
 
-
-# ---------- storage ----------
-
-def upload(paths: list[Path], prefix: str) -> list[str]:
-    s3 = _s3()
-    bucket, base = _env("R2_BUCKET"), _env("R2_PUBLIC_BASE_URL").rstrip("/")
-    urls = []
-    for p in paths:
-        key = f"{prefix}/{p.name}"
-        s3.upload_file(str(p), bucket, key, ExtraArgs={"ContentType": "image/jpeg"})
-        url = f"{base}/{key}"
-        r = requests.get(url, timeout=20)
-        if r.status_code != 200 or not r.headers.get("content-type", "").startswith("image/jpeg"):
-            raise PublishError(f"Uploaded image is not publicly readable: {url} ({r.status_code})")
-        urls.append(url)
-    return urls
-
-
-# ---------- graph api ----------
 
 def _call(method: str, path: str, **params) -> dict:
     params["access_token"] = _token()
@@ -154,11 +93,11 @@ def _call(method: str, path: str, **params) -> dict:
 
 
 def ig_user_id() -> str:
-    """IG_USER_ID if set, otherwise the Instagram account linked to the token's Page."""
+    """IG_USER_ID if set, otherwise discovered from the token."""
     v = os.environ.get("IG_USER_ID", "").strip()
     if v:
         return v
-    if _is_ig_login(_token()):
+    if is_ig_login():
         me = _call("GET", "me", fields="user_id,username")
         os.environ["IG_USER_ID"] = str(me["user_id"])
         return os.environ["IG_USER_ID"]
@@ -173,18 +112,14 @@ def ig_user_id() -> str:
 
 def check_account() -> dict:
     """Fails fast with a clear message if the token is expired or lacks access."""
-    warning = renew_token_if_due()
-    if warning:
-        log.warning(warning)
     ig = ig_user_id()
-    info = _call("GET", "me" if _is_ig_login(_token()) else ig, fields="username")
+    info = _call("GET", "me" if is_ig_login() else ig, fields="username")
     limit = _call("GET", f"{ig}/content_publishing_limit", fields="quota_usage,config")
     data = (limit.get("data") or [{}])[0]
     total = (data.get("config") or {}).get("quota_total", 50)
     if data.get("quota_usage", 0) >= total:
         raise PublishError(f"Instagram publishing quota used up ({data.get('quota_usage')}/{total}).")
-    return {"username": info.get("username"), "quota_usage": data.get("quota_usage"),
-            "quota_total": total, "warning": warning}
+    return {"username": info.get("username"), "quota_usage": data.get("quota_usage"), "quota_total": total}
 
 
 def _wait_ready(container_id: str, timeout_s: int = 300) -> None:
@@ -200,7 +135,7 @@ def _wait_ready(container_id: str, timeout_s: int = 300) -> None:
 
 
 def publish_carousel(image_urls: list[str], caption: str) -> dict:
-    ig = _env("IG_USER_ID")
+    ig = ig_user_id()
     children = []
     for url in image_urls:
         try:

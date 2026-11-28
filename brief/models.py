@@ -48,6 +48,15 @@ class Edition(BaseModel):
     hashtags: List[str]
 
 
+class EditionFile(BaseModel):
+    """What the scheduled Claude task writes to editions/<date>-<slot>.json."""
+    slot: Literal["morning", "evening"]
+    date: str  # YYYY-MM-DD in the posting time zone
+    opened_urls: List[str] = Field(description="Every article URL actually opened while verifying")
+    notes: str = Field(default="", description="Short verification notes: what was confirmed, cut and why")
+    edition: Edition
+
+
 class RunRecord(BaseModel):
     slot: str
     date: str

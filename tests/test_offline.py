@@ -73,6 +73,14 @@ def test_caption_and_render():
     (out / "caption.txt").write_text(cap, encoding="utf-8")
 
 
+def test_edition_file_round_trip():
+    from brief import run
+    from brief.models import EditionFile
+    ef = EditionFile(slot="evening", date="2026-11-28", opened_urls=sorted(SEEN), notes="test", edition=SAMPLE)
+    again = EditionFile.model_validate_json(ef.model_dump_json())
+    assert run.problems_for(again, check_links=False) == []
+
+
 if __name__ == "__main__":
     failed = 0
     for name, fn in list(globals().items()):
