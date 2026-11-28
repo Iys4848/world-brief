@@ -85,6 +85,8 @@ def run(slot: str, mode: str, wait: bool) -> int:
             acct = publish.check_account()
             log.info("Instagram account OK: @%s, quota %s/%s", acct["username"],
                      acct["quota_usage"], acct["quota_total"])
+            if acct.get("warning"):
+                notify.send("World Brief: Instagram token", acct["warning"], priority="high", tags="key")
 
         headlines, feed_status = collect.collect(now)
         (out_dir / "feeds.json").write_text(json.dumps(feed_status, indent=2), encoding="utf-8")
@@ -204,6 +206,8 @@ def check_connections() -> int:
             acct = publish.check_account()
             log.info("META OK: connected to @%s (id %s), publishing quota %s/%s used", acct["username"],
                      os.environ.get("IG_USER_ID"), acct["quota_usage"], acct["quota_total"])
+            if acct.get("warning"):
+                log.warning("META TOKEN: %s", acct["warning"])
         except Exception as exc:
             ok = False
             log.error("META FAILED: %s", exc)
