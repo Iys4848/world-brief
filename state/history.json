@@ -1,0 +1,16 @@
+{
+  "runs": [
+    {
+      "slot": "evening",
+      "date": "2026-11-28",
+      "status": "dry-run",
+      "media_id": null,
+      "permalink": null,
+      "headlines": [],
+      "reason": "\"Could not resolve authentication method. Expected one of api_key, auth_token, or credentials to be set. Or for the `Authorization` header to be explicitly omitted\"",
+      "cost_usd": 0.0
+    }
+  ],
+  "consecutive_failures": 0,
+  "last_edition": null
+}
