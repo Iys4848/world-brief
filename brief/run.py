@@ -181,7 +181,10 @@ def main() -> None:
     p.add_argument("--mode", choices=["dry-run", "publish"], default="dry-run")
     p.add_argument("--no-wait", action="store_true", help="publish immediately instead of at the slot time")
     p.add_argument("--reset-failures", action="store_true")
+    p.add_argument("--check", action="store_true", help="test the Meta, R2 and alert setup without posting")
     a = p.parse_args()
+    if a.check:
+        sys.exit(check_connections())
     if a.reset_failures:
         st = load_state()
         st["consecutive_failures"] = 0
@@ -190,6 +193,39 @@ def main() -> None:
         return
     slot = a.slot or nearest_slot()
     sys.exit(run(slot, a.mode, wait=not a.no_wait))
+
+
+def check_connections() -> int:
+    """Report which accounts are connected. Posts nothing to Instagram."""
+    from . import publish
+    ok = True
+    if os.environ.get("IG_ACCESS_TOKEN"):
+        try:
+            acct = publish.check_account()
+            log.info("META OK: connected to @%s (id %s), publishing quota %s/%s used", acct["username"],
+                     os.environ.get("IG_USER_ID"), acct["quota_usage"], acct["quota_total"])
+        except Exception as exc:
+            ok = False
+            log.error("META FAILED: %s", exc)
+    else:
+        log.info("META: IG_ACCESS_TOKEN not set yet")
+    if os.environ.get("R2_BUCKET"):
+        try:
+            p = OUT / "check" / "check.jpg"
+            p.parent.mkdir(parents=True, exist_ok=True)
+            from PIL import Image
+            Image.new("RGB", (64, 80), (14, 26, 43)).save(p, "JPEG")
+            url = publish.upload([p], "check")[0]
+            log.info("STORAGE OK: test image is public at %s", url)
+        except Exception as exc:
+            ok = False
+            log.error("STORAGE FAILED: %s", exc)
+    else:
+        log.info("STORAGE: R2 secrets not set yet")
+    log.info("CLAUDE: %s", "key is set" if os.environ.get("ANTHROPIC_API_KEY") else "ANTHROPIC_API_KEY not set yet")
+    notify.send("World Brief connection check", "Phone alerts work." if ok else "Some checks failed; see the run log.",
+                tags="bell")
+    return 0 if ok else 1
 
 
 def nearest_slot() -> str:

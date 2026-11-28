@@ -17,8 +17,8 @@ on:
         default: morning
       mode:
         type: choice
-        description: dry-run makes slides without posting; publish posts to Instagram
-        options: [dry-run, publish]
+        description: check tests connections; dry-run makes slides without posting; publish posts to Instagram
+        options: [dry-run, publish, check]
         default: dry-run
       publish_now:
         type: boolean
@@ -73,7 +73,11 @@ jobs:
           else
             extra=""
             if [ "$IN_NOW" = "true" ]; then extra="--no-wait"; fi
-            echo "args=--slot $IN_SLOT --mode $IN_MODE $extra" >> "$GITHUB_OUTPUT"
+            if [ "$IN_MODE" = "check" ]; then
+              echo "args=--check" >> "$GITHUB_OUTPUT"
+            else
+              echo "args=--slot $IN_SLOT --mode $IN_MODE $extra" >> "$GITHUB_OUTPUT"
+            fi
           fi
 
       - name: Reset failure counter
